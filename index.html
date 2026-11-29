@@ -224,6 +224,8 @@ line('Welcome to h’s! Type Menu or tell me what you’d like.');render();
 
 const statusEndpoint='https://semisweet-widen-snowiness.ngrok-free.dev/webhook/fenjan-status';
 let checking=false;
+let statusConfigured=false;
+try{statusConfigured=localStorage.getItem('hs-n8n-status-verified')===statusEndpoint;}catch{}
 function showStatus(state,label,detail){
  const badge=el('service-status');badge.dataset.state=state;badge.textContent=label;badge.title=detail;
 }
@@ -232,7 +234,7 @@ async function checkSystem(){
  if(!navigator.onLine){showStatus('offline','Connection offline','This device is offline.');return;}
  checking=true;
  const button=el('check-system');button.disabled=true;
- showStatus('checking','Checking n8n…','Checking the public n8n status endpoint.');
+ if(el('service-status').dataset.state==='checking')showStatus('checking','Checking n8n…','Checking the public n8n status endpoint.');
  try{
   const response=await fetch(statusEndpoint+'?t='+Date.now(),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
   if(response.status===404){
@@ -241,16 +243,21 @@ async function checkSystem(){
   if(!response.ok){showStatus('offline','n8n unavailable','Status endpoint returned HTTP '+response.status+'.');return;}
   const data=await response.json();
   if(data.service!=='fenjan-n8n'||data.status!=='online')throw Error('Unexpected status response');
-  showStatus('online','n8n online','The status workflow responded. Messenger and Instagram delivery are checked separately.');
+  statusConfigured=true;
+  try{localStorage.setItem('hs-n8n-status-verified',statusEndpoint);}catch{}
+  showStatus('online','n8n online','n8n responded through its public tunnel.');
  }catch{
-  showStatus(navigator.onLine?'unknown':'offline',navigator.onLine?'Status unavailable':'Connection offline','The browser could not verify the n8n status endpoint.');
+  if(!navigator.onLine){showStatus('offline','Connection offline','This device is offline.');}
+  else if(statusConfigured){showStatus('offline','n8n unreachable','The previously verified public endpoint did not respond.');}
+  else{showStatus('unknown','Status not verified','Publish Fenjan Status and check that its public URL responds.');}
  }finally{checking=false;button.disabled=false;}
 }
 el('check-system').onclick=checkSystem;
 window.addEventListener('online',checkSystem);
 window.addEventListener('offline',()=>showStatus('offline','Connection offline','This device is offline.'));
 checkSystem();
-setInterval(checkSystem,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSystem();});
+setInterval(checkSystem,15000);
 </script>
 </body>
 </html>
